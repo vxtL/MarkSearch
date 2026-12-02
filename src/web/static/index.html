@@ -679,7 +679,9 @@
       return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
     }
     function escapeAttr(str) {
-      return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      // For onclick="fn('...')": JS-string escape first, then HTML-attribute escape.
+      // Otherwise a file name containing " or &#39; breaks out once the browser decodes the attribute.
+      return escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
     }
 
     loadStatsAndTags().then(runSearch);

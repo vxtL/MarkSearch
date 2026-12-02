@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from src.core.engine import MarkSearchEngine
+from src.core.parser import parse_markdown_text
 from src.web.server import dispatch_request
 
 SAMPLE_NOTES_DIR = Path(__file__).resolve().parent.parent / "examples" / "notes"
@@ -58,6 +59,28 @@ class TestNoteGraph(unittest.TestCase):
         pr = self.graph.compute_pagerank()
         self.assertAlmostEqual(sum(pr.values()), 1.0, places=4)
         self.assertGreater(pr["graphs/dijkstra.md"], pr["misc/git-cheatsheet.md"])
+
+
+class TestDeepGraph(unittest.TestCase):
+    def test_long_link_chain_does_not_overflow_recursion(self) -> None:
+        """A chain deeper than the recursion limit (e.g. daily notes) must not crash."""
+        engine = MarkSearchEngine()
+        n = 3000
+        for i in range(n):
+            engine.index.add_document(
+                parse_markdown_text(f"# Day {i}\n\n[[day{i + 1:05d}]]\n", f"day{i:05d}.md")
+            )
+        # Close the chain into one big cycle so the back edge sits at depth n.
+        engine.index.add_document(parse_markdown_text("# End\n\n[[day00000]]\n", f"day{n:05d}.md"))
+        engine._rebuild_aux_structures()
+
+        cycles = engine.graph.detect_cycles()
+        self.assertEqual(len(cycles), 1)
+        self.assertEqual(len(cycles[0]), n + 1)
+        self.assertEqual(cycles[0][0], "day00000.md")
+
+        status, _, _ = dispatch_request(engine, "GET", "/api/stats")
+        self.assertEqual(status, 200)
 
 
 class TestWebServerAPI(unittest.TestCase):

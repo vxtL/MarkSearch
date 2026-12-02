@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 from src.core.engine import MarkSearchEngine
+from src.core.inverted_index import build_snippet
 
 SAMPLE_NOTES_DIR = Path(__file__).resolve().parent.parent / "examples" / "notes"
 
@@ -82,6 +83,16 @@ class TestInvertedIndexAndEngine(unittest.TestCase):
 
         with self.assertRaises(FileNotFoundError):
             MarkSearchEngine().index_directory(Path("/nonexistent/path/for/marksearch"))
+
+    def test_snippet_highlights_all_terms_regardless_of_token_order(self) -> None:
+        """CJK unigram and bigram hits in the same run must all be highlighted."""
+        _, snippet_html = build_snippet("最短路径是图论问题", ["图", "最短"])
+        self.assertEqual(snippet_html, "<mark>最短</mark>路径是<mark>图</mark>论问题")
+
+        engine = MarkSearchEngine()
+        engine.add_markdown_text("a.md", "# A\n\n堆是一种树形结构，最短路径常用堆。")
+        hit = engine.search("堆 最短").hits[0]
+        self.assertIn("<mark>最短</mark>", hit.snippet_html)
 
     def test_export_index_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

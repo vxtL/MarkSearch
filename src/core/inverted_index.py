@@ -299,7 +299,9 @@ def build_snippet(
 
     term_set = set(matched_terms)
     spans = tokenize_with_spans(plain_text)
-    hit_spans = [(s.start, s.end) for s in spans if s.term in term_set]
+    # tokenize_with_spans emits all CJK unigrams of a run before its bigrams, so
+    # spans are not in positional order; windowing and interval merging need them sorted.
+    hit_spans = sorted((s.start, s.end) for s in spans if s.term in term_set)
 
     if not hit_spans:
         raw = plain_text[:window_chars]

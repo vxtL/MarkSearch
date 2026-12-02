@@ -176,37 +176,51 @@ class NoteGraph:
         return components
 
     def detect_cycles(self) -> List[List[str]]:
-        """Detect directed cycles using 3-color DFS (0=unvisited, 1=visiting, 2=done)."""
+        """Detect directed cycles using 3-color DFS (0=unvisited, 1=visiting, 2=done).
+
+        Implemented iteratively with an explicit stack: chained notes (e.g. daily
+        notes each linking to the next) can be thousands deep, which overflows
+        Python's recursion limit. Visit order matches the former recursive version.
+        """
         color: Dict[str, int] = {doc_id: 0 for doc_id in self.documents}
-        stack: List[str] = []
-        stack_pos: Dict[str, int] = {}
+        path: List[str] = []  # current DFS path (gray nodes)
+        path_pos: Dict[str, int] = {}
         cycles: List[List[str]] = []
         seen_signatures: Set[Tuple[str, ...]] = set()
 
-        def dfs(u: str) -> None:
-            color[u] = 1
-            stack_pos[u] = len(stack)
-            stack.append(u)
+        for root in sorted(self.documents):
+            if color[root] != 0:
+                continue
+            color[root] = 1
+            path_pos[root] = 0
+            path.append(root)
+            # each frame: (node, index of the next neighbor to examine)
+            frames: List[Tuple[str, int]] = [(root, 0)]
 
-            for v in self.adj[u]:
-                if color[v] == 0:
-                    dfs(v)
-                elif color[v] == 1:
-                    cycle = stack[stack_pos[v] :]
-                    # Canonicalize cycle rotation to deduplicate
-                    min_idx = min(range(len(cycle)), key=lambda i: cycle[i])
-                    sig = tuple(cycle[min_idx:] + cycle[:min_idx])
-                    if sig not in seen_signatures:
-                        seen_signatures.add(sig)
-                        cycles.append(list(sig))
-
-            stack.pop()
-            del stack_pos[u]
-            color[u] = 2
-
-        for doc_id in sorted(self.documents):
-            if color[doc_id] == 0:
-                dfs(doc_id)
+            while frames:
+                u, i = frames[-1]
+                neighbors = self.adj[u]
+                if i < len(neighbors):
+                    frames[-1] = (u, i + 1)
+                    v = neighbors[i]
+                    if color[v] == 0:
+                        color[v] = 1
+                        path_pos[v] = len(path)
+                        path.append(v)
+                        frames.append((v, 0))
+                    elif color[v] == 1:
+                        cycle = path[path_pos[v] :]
+                        # Canonicalize cycle rotation to deduplicate
+                        min_idx = min(range(len(cycle)), key=lambda k: cycle[k])
+                        sig = tuple(cycle[min_idx:] + cycle[:min_idx])
+                        if sig not in seen_signatures:
+                            seen_signatures.add(sig)
+                            cycles.append(list(sig))
+                else:
+                    frames.pop()
+                    path.pop()
+                    del path_pos[u]
+                    color[u] = 2
 
         return cycles
 
